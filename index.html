@@ -59,8 +59,9 @@ function show(list){
   const d=row($('results'),`${f.name} (${Math.round(f.per100)} kJ per 100 g)`,'Add',()=>{if(+g.value>0){add([{name:`${f.name}, ${g.value} g`,kj:f.per100*g.value/100}]);$('msg').textContent='Added.'}});
   d.insertBefore(g,d.lastChild)}
 }
-async function get(url){const r=await fetch(url);if(r.status==429)throw Error('Search limit reached. Add your own USDA key in Settings, or wait.');
- if(!r.ok&&r.status!=404)throw Error('Food database unavailable. Try again shortly.');return r.json()}
+async function get(url,opts){const r=await fetch(url,opts);if(r.status==429)throw Error('Search limit reached. Add your own USDA key in Settings, or wait.');
+ if(r.status==403)throw Error('USDA rejected the key. Check it in Settings, or clear it.');
+ if(!r.ok&&r.status!=404)throw Error(`Food database error ${r.status}. Try again shortly.`);return r.json()}
 async function search(){
  const q=$('q').value.trim();if(!q)return;$('msg').textContent='Searching…';$('results').textContent='';
  try{
@@ -69,7 +70,8 @@ async function search(){
    const n=p?.nutriments||{},kj=n['energy-kj_100g']??n.energy_100g;
    show(kj!=null?[{name:[p.brands,p.product_name].filter(Boolean).join(' '),per100:+kj}]:[]);
   }else{
-   const j=await get(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(db.key||'DEMO_KEY')}&query=${encodeURIComponent(q)}&pageSize=12&dataType=${encodeURIComponent('Foundation,SR Legacy,Survey (FNDDS)')}`);
+   const j=await get(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(db.key||'DEMO_KEY')}`,
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,pageSize:12,dataType:['Foundation','SR Legacy','Survey (FNDDS)']})});
    show((j.foods||[]).flatMap(f=>{const v=n=>f.foodNutrients.find(x=>n.includes(String(x.nutrientNumber)))?.value;
     const kj=v(['268'])??(v(['208','958','957'])*4.184);
     return Number.isFinite(kj)?[{name:f.description,per100:kj}]:[]}));
