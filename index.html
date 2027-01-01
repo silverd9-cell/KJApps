@@ -23,6 +23,7 @@ input{width:100%;margin:.25rem 0}button{background:var(--g);color:#fff}
 <div id="msg" role="status"></div><div id="results"></div></section>
 <section><h2>Eaten this day</h2><div id="log"></div>
 <input id="mealName" placeholder="Meal name, e.g. Work lunch"><button id="saveMeal">Save this day’s foods as a meal</button></section>
+<details><summary>My foods</summary><input id="find" type="search" placeholder="Find a saved food"><div id="foods"></div></details>
 <details><summary>My meals</summary><div id="meals"></div></details>
 <details><summary>Enter a food yourself</summary>
 <input id="mName" placeholder="Food name"><input id="mKj" type="number" inputmode="decimal" placeholder="kJ in what you ate"><button id="mAdd">Add food</button>
@@ -36,7 +37,7 @@ input{width:100%;margin:.25rem 0}button{background:var(--g);color:#fff}
 <script src="zxing.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let db={target:'',key:'',days:{},meals:{}};
+let db={target:'',key:'',days:{},meals:{},foods:null};
 try{Object.assign(db,JSON.parse(localStorage.getItem('kj')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('kj',JSON.stringify(db))}catch(e){alert('Could not save on this phone')}render()};
 const today=()=>new Date().toLocaleDateString('en-CA');
@@ -52,15 +53,27 @@ function render(){
  $('left').textContent=!g?'Set a daily target in Settings':t>g?(t-g).toLocaleString()+' kJ over target':(g-t).toLocaleString()+' kJ left of '+g.toLocaleString();
  $('log').textContent=day().length?'':'Nothing added yet.';
  day().forEach((f,i)=>row($('log'),`${f.name}: ${Math.round(f.kj)} kJ`,'Remove',()=>{db.days[$('date').value].splice(i,1);save()}));
+ renderFoods();
  $('meals').textContent='';
  for(const [n,items] of Object.entries(db.meals)){const d=row($('meals'),`${n}: ${sum(items)} kJ`,'Add',()=>add(items));
   const x=document.createElement('button');x.textContent='Delete';x.onclick=()=>{delete db.meals[n];save()};d.append(x)}
 }
 function show(list){
  $('results').textContent='';$('msg').textContent=list.length?'Enter grams, then tap Add.':'No match. Try another word or enter it yourself.';
- for(const f of list){const g=document.createElement('input');g.type='number';g.value=100;g.style.width='5rem';g.setAttribute('aria-label','Grams');
-  const d=row($('results'),`${f.name} (${Math.round(f.per100)} kJ per 100 g)`,'Add',()=>{if(+g.value>0){add([{name:`${f.name}, ${g.value} g`,kj:f.per100*g.value/100}]);$('msg').textContent='Added.'}});
-  d.insertBefore(g,d.lastChild)}
+ for(const f of list)foodRow($('results'),f,()=>$('msg').textContent='Added.');
+}
+function foodRow(box,f,done){
+ if(f.per100==null)return row(box,`${f.name}: ${Math.round(f.kj)} kJ`,'Add',()=>{add([{name:f.name,kj:f.kj}]);done()});
+ const g=document.createElement('input');g.type='number';g.value=f.grams||100;g.style.width='5rem';g.setAttribute('aria-label','Grams or mL');
+ const d=row(box,`${f.name} (${Math.round(f.per100)} kJ per 100 g)`,'Add',()=>{const n=+g.value;if(n>0){remember({...f,grams:n});add([{name:`${f.name}, ${n} g`,kj:f.per100*n/100}]);done()}});
+ d.insertBefore(g,d.lastChild);return d
+}
+const remember=f=>{db.foods[f.name]=f};
+function renderFoods(){
+ $('foods').textContent='';const q=$('find').value.toLowerCase();
+ const list=Object.values(db.foods).filter(f=>f.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+ if(!list.length)$('foods').textContent='No saved foods found.';
+ for(const f of list){const d=foodRow($('foods'),f,()=>{}),x=document.createElement('button');x.textContent='Delete';x.onclick=()=>{delete db.foods[f.name];save()};d.append(x)}
 }
 async function get(url,opts){const r=await fetch(url,opts);if(r.status==429)throw Error('Search limit reached. Add your own USDA key in Settings, or wait.');
  if(r.status==403)throw Error('USDA rejected the key. Check it in Settings, or clear it.');
@@ -90,14 +103,18 @@ async function readBarcode(file){
 $('cam').onchange=async e=>{const file=e.target.files[0];if(!file)return;$('msg').textContent='Reading barcode…';
  try{$('q').value=await readBarcode(file);search()}
  catch(x){$('msg').textContent='Could not read that barcode. Fill the frame with it, or type the number.'}e.target.value=''};
-$('mAdd').onclick=()=>{const name=$('mName').value.trim(),kj=+$('mKj').value;if(name&&kj>0){add([{name,kj}]);$('mName').value=$('mKj').value=''}};
+$('mAdd').onclick=()=>{const name=$('mName').value.trim(),kj=+$('mKj').value;if(name&&kj>0){remember({name,kj});add([{name,kj}]);$('mName').value=$('mKj').value=''}};
 const calc=()=>+$('cPer').value*+$('cAmt').value/100;
 $('cPer').oninput=$('cAmt').oninput=()=>{$('cOut').textContent=calc()>0?`That is ${Math.round(calc())} kJ`:''};
 $('cAdd').onclick=()=>{const name=$('cName').value.trim(),kj=calc();
  if(!name||!(kj>0)){$('cOut').textContent='Fill in the name, kJ per 100 and amount.';return}
- add([{name:`${name}, ${$('cAmt').value} g/mL`,kj}]);for(const i of ['cName','cPer','cAmt'])$(i).value='';$('cOut').textContent='Added.'};
+ remember({name,per100:+$('cPer').value,grams:+$('cAmt').value});add([{name:`${name}, ${$('cAmt').value} g`,kj}]);for(const i of ['cName','cPer','cAmt'])$(i).value='';$('cOut').textContent='Added.'};
 $('saveMeal').onclick=()=>{const n=$('mealName').value.trim();if(n&&day().length){db.meals[n]=day();$('mealName').value='';save()}};
 for(const k of ['target','key']){$(k).value=db[k];$(k).onchange=()=>{db[k]=$(k).value.trim();save()}}
+if(!db.foods){db.foods={};for(const f of Object.values(db.days).flat()){
+ const m=f.name.match(/^(.*), ([\d.]+) (g|g\/mL)$/);
+ remember(m&&+m[2]>0?{name:m[1],per100:f.kj/m[2]*100,grams:+m[2]}:{name:f.name,kj:f.kj})}}
+$('find').oninput=renderFoods;
 $('date').value=today();$('date').onchange=render;render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></html>
