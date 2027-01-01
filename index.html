@@ -25,7 +25,10 @@ input{width:100%;margin:.25rem 0}button{background:var(--g);color:#fff}
 <input id="mealName" placeholder="Meal name, e.g. Work lunch"><button id="saveMeal">Save this day’s foods as a meal</button></section>
 <details><summary>My meals</summary><div id="meals"></div></details>
 <details><summary>Enter a food yourself</summary>
-<input id="mName" placeholder="Food name"><input id="mKj" type="number" inputmode="decimal" placeholder="kJ in what you ate"><button id="mAdd">Add food</button></details>
+<input id="mName" placeholder="Food name"><input id="mKj" type="number" inputmode="decimal" placeholder="kJ in what you ate"><button id="mAdd">Add food</button>
+<p>Or work it out from a label:</p>
+<input id="cName" placeholder="Food name"><input id="cPer" type="number" inputmode="decimal" placeholder="kJ per 100 g (or 100 mL)"><input id="cAmt" type="number" inputmode="decimal" placeholder="How much you had, in g or mL">
+<div id="cOut" role="status"></div><button id="cAdd">Calculate and add</button></details>
 <details><summary>Settings</summary>
 <label>Daily target (kJ)<input id="target" type="number" inputmode="numeric"></label>
 <label>USDA API key (free from api.data.gov)<input id="key" placeholder="Blank uses the limited demo key"></label></details>
@@ -88,6 +91,11 @@ $('cam').onchange=async e=>{const file=e.target.files[0];if(!file)return;$('msg'
  try{$('q').value=await readBarcode(file);search()}
  catch(x){$('msg').textContent='Could not read that barcode. Fill the frame with it, or type the number.'}e.target.value=''};
 $('mAdd').onclick=()=>{const name=$('mName').value.trim(),kj=+$('mKj').value;if(name&&kj>0){add([{name,kj}]);$('mName').value=$('mKj').value=''}};
+const calc=()=>+$('cPer').value*+$('cAmt').value/100;
+$('cPer').oninput=$('cAmt').oninput=()=>{$('cOut').textContent=calc()>0?`That is ${Math.round(calc())} kJ`:''};
+$('cAdd').onclick=()=>{const name=$('cName').value.trim(),kj=calc();
+ if(!name||!(kj>0)){$('cOut').textContent='Fill in the name, kJ per 100 and amount.';return}
+ add([{name:`${name}, ${$('cAmt').value} g/mL`,kj}]);for(const i of ['cName','cPer','cAmt'])$(i).value='';$('cOut').textContent='Added.'};
 $('saveMeal').onclick=()=>{const n=$('mealName').value.trim();if(n&&day().length){db.meals[n]=day();$('mealName').value='';save()}};
 for(const k of ['target','key']){$(k).value=db[k];$(k).onchange=()=>{db[k]=$(k).value.trim();save()}}
 $('date').value=today();$('date').onchange=render;render();
