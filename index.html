@@ -9,7 +9,7 @@ body{margin:0 auto;max-width:32rem;padding:1rem;font:16px system-ui,sans-serif;b
 header{background:var(--g);color:#fff;border-radius:1rem;padding:1rem}
 #total{font-size:2.6rem;font-weight:700}progress{width:100%;height:1rem;accent-color:#a3e635}
 section,details{background:var(--card);border-radius:.8rem;padding:.8rem;margin-top:.8rem}
-h3{font-size:1rem;margin:.8rem 0 .3rem}h2{font-size:1rem;margin:0 0 .5rem}summary{font-weight:600}
+.meal{padding:.5rem 0;margin:0;border-radius:0;border-top:1px solid var(--line)}.meal summary{padding:.3rem 0}h2{font-size:1rem;margin:0 0 .5rem}summary{font-weight:600}
 select,input,button{font:inherit;padding:.6rem;border-radius:.5rem;border:1px solid var(--line);background:var(--card);color:var(--ink);box-sizing:border-box;max-width:100%}
 input{width:100%;margin:.25rem 0}button{background:var(--g);color:#fff}
 .row{display:flex;gap:.5rem;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0}
@@ -47,6 +47,7 @@ const add=items=>{db.days[$('date').value]=day().concat(items.map(f=>({...f,meal
 function row(box,text,label,fn){const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');
 d.className='row';s.textContent=text;b.textContent=label;b.onclick=fn;d.append(s,b);box.append(d);return d}
 const sum=a=>Math.round(a.reduce((t,f)=>t+f.kj,0));
+const opened=new Set();
 function render(){
  const t=sum(day()),g=+db.target;
  $('total').textContent=t.toLocaleString()+' kJ';
@@ -56,16 +57,18 @@ function render(){
  const slots=[...$('slot').options].map(o=>o.value);
  for(const m of [...slots,'Unsorted']){
   const items=day().filter(f=>(f.meal||'Unsorted')===m);if(!items.length)continue;
-  const h=document.createElement('h3');h.textContent=`${m}: ${sum(items).toLocaleString()} kJ`;$('log').append(h);
+  const box=document.createElement('details'),h=document.createElement('summary');
+  h.textContent=`${m}: ${sum(items).toLocaleString()} kJ`;box.className='meal';box.open=opened.has(m);
+  box.ontoggle=()=>box.open?opened.add(m):opened.delete(m);box.append(h);$('log').append(box);
   for(const f of items){
-   const d=row($('log'),`${f.name}: ${Math.round(f.kj)} kJ`,'Remove',()=>{day().splice(day().indexOf(f),1);save()});
+   const d=row(box,`${f.name}: ${Math.round(f.kj)} kJ`,'Remove',()=>{day().splice(day().indexOf(f),1);save()});
    const sel=document.createElement('select');sel.setAttribute('aria-label','Move to meal');
    for(const o of ['Move',...slots])sel.add(new Option(o));
    sel.onchange=()=>{f.meal=sel.value;save()};d.insertBefore(sel,d.lastChild);
   }
   const b=document.createElement('button');b.textContent=`Save ${m.toLowerCase()} as a meal`;
   b.onclick=()=>{const n=$('mealName').value.trim()||`${m} ${$('date').value}`;db.meals[n]=items.map(({name,kj})=>({name,kj}));$('mealName').value='';save();$('saved').textContent=`Saved “${n}” in My meals.`};
-  $('log').append(b);
+  box.append(b);
  }
  renderFoods();
  $('meals').textContent='';
